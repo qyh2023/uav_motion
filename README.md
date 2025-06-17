@@ -6,6 +6,14 @@
 
 ## Update Record
 
+### 2025-06-12
+
+- Procedure
+  - Add a disarm command with 0.05 thrust to achieve auto disarm when docking end.
+  - fix some value in docking state
+- Params
+  - Change several parameters due to the switch of ntxpx4 flight controller.
+
 ### 2025-05-27
 
 - Procedure

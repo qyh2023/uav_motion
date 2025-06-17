@@ -128,6 +128,7 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   nh_.param<double>("/docking/docking_final_altitude", docking_final_altitude, 1.05);
   nh_.param<double>("/docking/docking_actual_altitude", docking_actual_altitude, 1.0);
   nh_.param<double>("/docking/force_desired", force_desired, -2.0);
+  nh_.param<double>("/docking/disarm_thrust", vehicle_disarm_thrust, 0.10);
   dockingPos_ << docking_x_, docking_y_, docking_z_;
   force_desired_vec << 0.0, 0.0, force_desired;
 
@@ -149,6 +150,7 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
 
   cmdReleasingRate_ << 0.0, 0.0, vehicle_release_rate_z, vehicle_release_thrust;
   cmdIdleRate_ << 0.0, 0.0, 0.0, vehicle_idle_thrust;
+  cmdDisarmRate_ << 0.0, 0.0, 0.0, vehicle_disarm_thrust;
 
   double K_f_x, K_f_y, K_f_z;
   nh_.param<double>("/estimator/K_f/x", K_f_x, 3.0);
@@ -388,7 +390,7 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
       break;
       // how to end docking ?
     case FINISHED:
-      pubRateCommands(cmdIdleRate_);
+      pubRateCommands(cmdDisarmRate_);
       break;
     // case LANDING:
     // {
@@ -760,7 +762,7 @@ void geometricCtrl::checkDockingPos()
       if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.01 
           && targetPos_(2) < docking_final_altitude) 
       {
-        if (abs(mavPos_(2) - docking_actual_altitude) < 0.01)
+        if (abs(mavPos_(2) - docking_actual_altitude) < 0.015)
         {
           docking_state = IMPEDANCE_CTRL;
           docking_count = 0;
@@ -790,7 +792,7 @@ void geometricCtrl::checkDockingPos()
       use_impedance_control = true;
       if (docking_count > 400) 
       {
-        targetPos_(2) = docking_actual_altitude - 0.05; // 下降到实际对接位置下方5cm
+        targetPos_(2) = docking_actual_altitude - 0.1; // 下降到实际对接位置下方10cm
         retry_count = 0;
         docking_state = RETRY_ALIGN;
       }
@@ -806,7 +808,7 @@ void geometricCtrl::checkDockingPos()
       else 
       {
         retry_count++;
-        if (retry_count > 200) 
+        if (retry_count > 400) 
         {
           docking_state = IDLE;
         }// 对接成功，切换到空闲

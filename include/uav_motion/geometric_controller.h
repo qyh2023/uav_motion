@@ -175,7 +175,9 @@ private:
   double docking_final_altitude, docking_actual_altitude;
   bool use_impedance_control;
   double force_desired;
+  double vehicle_disarm_thrust;
   Eigen::Vector3d force_desired_vec;
+  Eigen::Vector4d cmdDisarmRate_; //{wx, wy, wz, Thrust}
   int docking_count, retry_count;
 
   // some constrains

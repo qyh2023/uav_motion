@@ -13,7 +13,7 @@
 	<arg name="init_x" value="-0.6" />
 	<arg name="init_y" value="0.4" />
 	<arg name="init_z" value="1.2" />
-	<arg name="attctrl_constant" value="0.2" />
+	<arg name="attctrl_constant" value="0.1" />
 	<arg name="normalizedthrust_constant" default="0.025" />
 	<arg name="normalizedthrust_offset" default="0.10" />
 
