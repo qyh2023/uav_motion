@@ -6,6 +6,13 @@
 
 ## Update Record
 
+### 2025-09-01
+
+- Procedure
+  - Major fix inside ```switch (docking_state)``` about the docking logic.
+- Controller
+  - Minor fix about the record output
+
 ### 2025-06-12
 
 - Procedure

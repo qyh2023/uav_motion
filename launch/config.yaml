@@ -11,7 +11,7 @@ uav:
  test_mode: 0
 
 controller:
- position_p: { x: 12, y: 12, z: 10 }
+ position_p: { x: 15, y: 15, z: 10 }
  position_Kp1: { x: 4, y: 4, z: 3 }
  position_Kp2: { x: 0.01, y: 0.01, z: 0.02 }
  gamma_1: 0.015
@@ -33,17 +33,17 @@ release:
  idle_thrust: 0.11
  release_thrust: 0.25
  release_rate_z: 0.2
- max_rate_yaw: 1.0
+ max_rate_yaw: 0.5
 
 docking:
-  position: {x: 0.22, y: -0.55, z: 0.95}
-  docking_final_altitude: 1.12
-  docking_actual_altitude: 1.08
-  force_desired: -2.6
+  position: {x: 0.08, y: -0.70, z: 1.0}
+  docking_final_altitude: 1.20
+  docking_actual_altitude: 1.17
+  force_desired: -1.5
   disarm_thrust: 0.05
 
 morph:
  max_angle: 140
  min_angle: 95
- morphing_start_time: 19
+ morphing_start_time: 21
  morphing_time: 1

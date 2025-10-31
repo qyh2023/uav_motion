@@ -141,6 +141,7 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   nh_.param<double>("/morph/morphing_time", morphing_time, 4);
   joint_angle_ = joint_max_angle;
   control_step = 0; 
+  retry_times = 0;
   
   Kp << position_p_x, position_p_y, position_p_z;
   Kp_1 << position_Kp1_x, position_Kp1_y, position_Kp1_z;
@@ -280,6 +281,10 @@ void geometricCtrl::mavposeCallback(const geometry_msgs::PoseStamped &msg)
   mavAtt_(1) = msg.pose.orientation.x;
   mavAtt_(2) = msg.pose.orientation.y;
   mavAtt_(3) = msg.pose.orientation.z;
+
+  Eigen::Matrix3d rotmat;
+  rotmat = quat2RotMatrix(mavAtt_);
+  mavAtt_euler_ = rotmat2Euler(rotmat); 
 }
 
 void geometricCtrl::mavtwistCallback(const geometry_msgs::TwistStamped &msg)
@@ -423,16 +428,15 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
     outFile << "targetVel" << "," << targetVel_(0) << "," << targetVel_(1) << "," << targetVel_(2) << "," << "\n";
     outFile << "currentVel" << "," << mavVel_(0) << "," << mavVel_(1) << "," << mavVel_(2) << "," << "\n";
     outFile << "currentAcc" << "," << mavAcc_(0) << "," << mavAcc_(1) << "," << mavAcc_(2) << "," << "\n";
+    outFile << "targetAttEuler" << "," << att_des_euler(0) << "," << att_des_euler(1) << "," << att_des_euler(2) << "," << "\n";
+    outFile << "currentAttEuler" << "," << mavAtt_euler_(0) << "," << mavAtt_euler_(1) << "," << mavAtt_euler_(2) << "," << "\n";
     outFile << "cmdActual" << "," << cmdActual_(0) << "," << cmdActual_(1) << "," << cmdActual_(2) << "," << cmdActual_(3) << "," << "\n";
+    outFile << "current_rate" << "," << mavRate_(0) << "," << mavRate_(1) << "," << mavRate_(2) << "," << "\n";
     outFile << "force_3d" << "," << force_3d(0) << "," << force_3d(1) << "," << force_3d(2) << "," << "\n";
     outFile << "force_feedback" << "," << force_feedback(0) << "," << force_feedback(1) << "," << force_feedback(2) << "," << "\n";
-    outFile << "else" << "," << int(use_impedance_control) << "," << int(docking_state) << "," << control_step << "," << "\n";
-    outFile << "force_ext" << "," << force_ext(0) << "," << force_ext(1) << "," << force_ext(2) << "," << "\n";
+    outFile << "else" << "," << int(use_impedance_control) << "," << int(docking_state) << "," << control_step << "," << retry_times << ","<< "\n";
+    outFile << "force_ext" << "," << force_ext(0) << "," << force_ext(1) << "," << force_ext(2) << "," << force_desired_vec(2) << "," << "\n";
     outFile << "force_ext_filtered" << "," << force_ext_filtered(0) << "," << force_ext_filtered(1) << "," << force_ext_filtered(2) << "," << "\n";
-
-    // outFileInnerCheck << "term1" << "," << term1(0) << "," << term1(1) << "," << term1(2) << "," << "\n";
-    // outFileInnerCheck << "term2" << "," << term2(0) << "," << term2(1) << "," << term2(2) << "," << "\n";
-    // outFileInnerCheck << "mass_diff" << "," << mass_diff << "," << "\n";
 
     if (node_state == TRACKING)
       control_step = control_step + 1;
@@ -658,14 +662,6 @@ void geometricCtrl::computeThrustCmd_asmc()
 
   if (node_state == TRACKING || node_state == DOCKING)
   {
-    // update mass after state available
-    // double dt = 0.01;
-    // mass_diff = - gamma_1 * delta_1.transpose() * (-g_ + p_r_diff2);
-    // mass_diff = mass_diff * dt;
-    // mass_hat = mass_hat + mass_diff;
-    // term1 = delta_1;
-    // term2 = -g_ + p_r_diff2;
-
     // update external force estimation
     if (estimator_enable)
     {
@@ -678,6 +674,14 @@ void geometricCtrl::computeThrustCmd_asmc()
     {
       force_ext_filtered = force_ext_filter.update(force_ext);
       force_desired_vec << 0, 0, force_ext_filtered(2) + force_desired;
+    }
+    if (docking_state == IMPEDANCE_CTRL)
+    {
+      force_desired_vec << 0, 0, force_ext_filtered(2) + force_desired;
+    }
+    if (docking_state == RETRY_ALIGN)
+    {
+      force_desired_vec << 0, 0, force_ext(2);
     }
   }
 }
@@ -718,39 +722,9 @@ void geometricCtrl::computeThrustCmd_normal()
 
 void geometricCtrl::checkDockingPos()
 {
-  // docking ready position: {x: -0.12, y: -0.55, z: 0.8}
-  // docking actual position: {z: 0.97}
-  // docking attempt position: {z: 1.03}
-
-  // // pre-align & ascenting
-  // if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.01 
-  //     && targetPos_(2) < docking_final_altitude)
-  // {
-  //   targetPos_(2) = targetPos_(2) + 0.001;
-  //   use_impedance_control = false;
-  // }
-  // // failed & re-align
-  // if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() > 0.015 
-  //     && targetPos_(2) >= docking_actual_altitude)
-  // {
-  //   targetPos_(2) = docking_actual_altitude - 0.05;
-  //   use_impedance_control = false;
-  // }
-  // // failed & re-align 2
-  // if (force_ext(2) < force_desired_vec(2) - 1)
-  // {
-  //   targetPos_(2) = docking_actual_altitude - 0.05;
-  //   use_impedance_control = false;
-  // }
-  // // enforce state 
-  // if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.01 
-  //     && abs(mavPos_(2) - docking_actual_altitude) < 0.01 )
-  // {
-  //   use_impedance_control = true;
-  // }
   switch (docking_state) {
     case INIT_ALIGN:
-      if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.01 
+      if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 
           && targetPos_(2) < docking_final_altitude) 
       {
         docking_state = ASCEND_TRACK;
@@ -759,27 +733,31 @@ void geometricCtrl::checkDockingPos()
       break;
 
     case ASCEND_TRACK:
-      if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.01 
-          && targetPos_(2) < docking_final_altitude) 
+      if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 
+          && targetPos_(2) <= docking_final_altitude) 
       {
+        // already closed to actual altitude
         if (abs(mavPos_(2) - docking_actual_altitude) < 0.015)
         {
           docking_state = IMPEDANCE_CTRL;
           docking_count = 0;
         }
+        // force protection
+        // we use 'less than' since force_ext and force_desired are both negative
+        else if (force_ext(2) < force_desired_vec(2) - 0.5)
+        {
+          targetPos_(2) = docking_actual_altitude - 0.05;
+          use_impedance_control = false;
+        }
+
         else
         {
-          targetPos_(2) = targetPos_(2) + 0.001;
+          targetPos_(2) = min(targetPos_(2) + 0.001, docking_final_altitude);
           use_impedance_control = false;
         }
       }
-      // we use 'less than' since force_ext and force_desired are both negative
-      if (force_ext(2) < force_desired_vec(2) - 0.5)
-      {
-        targetPos_(2) = docking_actual_altitude - 0.05;
-        use_impedance_control = false;
-      }
-      if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() > 0.015 
+      
+      else if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() > 0.015 
           && targetPos_(2) >= docking_actual_altitude)
       {
         targetPos_(2) = docking_actual_altitude - 0.05;
@@ -799,16 +777,17 @@ void geometricCtrl::checkDockingPos()
       break;
 
     case RETRY_ALIGN:
-      use_impedance_control = false;
       if (mavPos_(2) < docking_actual_altitude - 0.02) 
       {
         retry_count = 0;
+        retry_times ++;
+        force_desired -= 0.7;
         docking_state = INIT_ALIGN; // 重新开始对接流程
       } 
       else 
       {
         retry_count++;
-        if (retry_count > 400) 
+        if (retry_count > 300) 
         {
           docking_state = IDLE;
         }// 对接成功，切换到空闲
@@ -817,7 +796,7 @@ void geometricCtrl::checkDockingPos()
 
     case IDLE:
       node_state = FINISHED;
-      // 成功插入后的静止状态，可以切换主状态或等待指令
+      // 成功对接后的静止状态，可以切换主状态或等待指令
     break;
   }
 }
@@ -907,27 +886,12 @@ Eigen::Vector4d geometricCtrl::acc2quaternion(const Eigen::Vector3d vector_acc, 
   return quat;
 }
 
-Eigen::Vector4d geometricCtrl::attcontroller(const Eigen::Vector4d &ref_att, const Eigen::Vector3d &ref_acc, Eigen::Vector4d &curr_att)
-{
-  // Geometric attitude controller
-  // Attitude error is defined as in Brescianini, Dario, Markus Hehn, and Raffaello D'Andrea. Nonlinear quadrocopter attitude control: Technical report. ETH Zurich, 2013.
-
-  Eigen::Vector4d ratecmd;
-  Eigen::Vector4d qe, q_inv, inverse;
-  Eigen::Matrix3d rotmat;
-  Eigen::Vector3d zb;
-
-  inverse << 1.0, -1.0, -1.0, -1.0;
-  q_inv = inverse.asDiagonal() * curr_att;
-  qe = quatMultiplication(q_inv, ref_att);
-  ratecmd(0) = (2.0 / attctrl_tau_) * std::copysign(1.0, qe(0)) * qe(1);
-  ratecmd(1) = (2.0 / attctrl_tau_) * std::copysign(1.0, qe(0)) * qe(2);
-  ratecmd(2) = (2.0 / attctrl_tau_) * std::copysign(1.0, qe(0)) * qe(3);
-  rotmat = quat2RotMatrix(mavAtt_);
-  zb = rotmat.col(2);
-  ratecmd(3) = std::max(0.0, std::min(1.0, norm_thrust_const_ * ref_acc.dot(zb) + norm_thrust_offset_)); // Calculate thrust
-
-  return ratecmd;
+Eigen::Vector3d geometricCtrl::rotmat2Euler(const Eigen::Matrix3d &rotmat){
+  Eigen::Vector3d rpy;
+  rpy << atan2(rotmat(2,1), rotmat(2,2)),
+    atan2(-rotmat(2,0), sqrt(rotmat(2,1)*rotmat(2,1)+rotmat(2,2)*rotmat(2,2))),
+    atan2(rotmat(1,0), rotmat(0,0));
+  return rpy;
 }
 
 Eigen::Vector4d geometricCtrl::geometric_attcontroller(const Eigen::Vector4d &ref_att, const Eigen::Vector3d &ref_acc, Eigen::Vector4d &curr_att)
@@ -945,13 +909,14 @@ Eigen::Vector4d geometricCtrl::geometric_attcontroller(const Eigen::Vector4d &re
   rotmat = quat2RotMatrix(curr_att);
   rotmat_d = quat2RotMatrix(ref_att);
 
+  att_des_euler = rotmat2Euler(rotmat_d);
+
   error_att = 0.5 * matrix_hat_inv(rotmat_d.transpose() * rotmat - rotmat.transpose() * rotmat);
   ratecmd.head(3) = (2.0 / attctrl_tau_) * error_att;
 
   if (ratecmd(2) > max_rate_yaw) ratecmd(2) = max_rate_yaw;
   else if (ratecmd(2) < - max_rate_yaw) ratecmd(2) = - max_rate_yaw;
   
-  rotmat = quat2RotMatrix(mavAtt_);
   zb = rotmat.col(2);
 
   ratecmd(3) = std::max(0.0, std::min(1.0, norm_thrust_const_ * ref_acc.dot(zb) + norm_thrust_offset_)); // Calculate thrust

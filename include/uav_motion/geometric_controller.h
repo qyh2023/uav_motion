@@ -127,6 +127,7 @@ private:
 
   Eigen::Vector3d targetPos_, targetVel_, targetAcc_, targetJerk_, targetSnap_, targetPos_prev_, targetVel_prev_;
   Eigen::Vector3d mavPos_, mavVel_, mavAcc_, mavRate_;
+  Eigen::Vector3d mavAtt_euler_, att_des_euler;
   double mavYaw_;
   double thrustFromPX4;
   Eigen::Vector3d g_;
@@ -179,6 +180,7 @@ private:
   Eigen::Vector3d force_desired_vec;
   Eigen::Vector4d cmdDisarmRate_; //{wx, wy, wz, Thrust}
   int docking_count, retry_count;
+  int retry_times;
 
   // some constrains
   double max_rate_yaw;
@@ -225,15 +227,14 @@ private:
   bool ctrltriggerCallback(std_srvs::SetBool::Request &req, std_srvs::SetBool::Response &res);
   // bool landCallback(std_srvs::SetBool::Request &request, std_srvs::SetBool::Response &response);
   Eigen::Matrix3d quat2RotMatrix(const Eigen::Vector4d q);
+  Eigen::Vector3d rotmat2Euler(const Eigen::Matrix3d &rotmat);
   geometry_msgs::PoseStamped vector3d2PoseStampedMsg(Eigen::Vector3d &position, Eigen::Vector4d &orientation);
   
   void computeBodyRateCmd(Eigen::Vector4d &bodyrate_cmd);
   void computeThrustCmd_asmc();
   void computeThrustCmd_normal();
   Eigen::Vector4d quatMultiplication(const Eigen::Vector4d &q, const Eigen::Vector4d &p);
-  Eigen::Vector4d attcontroller(const Eigen::Vector4d &ref_att, const Eigen::Vector3d &ref_acc, Eigen::Vector4d &curr_att);
   Eigen::Vector4d geometric_attcontroller(const Eigen::Vector4d &ref_att, const Eigen::Vector3d &ref_acc, Eigen::Vector4d &curr_att);
-
 
   inline Eigen::Vector3d toEigen(const geometry_msgs::Point &p)
   {
