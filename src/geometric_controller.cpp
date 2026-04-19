@@ -24,32 +24,36 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
 
 {
 
-  referenceSub_ = nh_.subscribe("reference/setpoint", 1, &geometricCtrl::targetCallback, this, ros::TransportHints().tcpNoDelay());
   flatreferenceSub_ = nh_.subscribe("reference/flatsetpoint", 1, &geometricCtrl::flattargetCallback, this, ros::TransportHints().tcpNoDelay());
   yawreferenceSub_ = nh_.subscribe("reference/yaw", 1, &geometricCtrl::yawtargetCallback, this, ros::TransportHints().tcpNoDelay());
-  multiDOFJointSub_ = nh_.subscribe("/command/trajectory", 1, &geometricCtrl::multiDOFJointCallback, this, ros::TransportHints().tcpNoDelay());
+  // referenceSub_ = nh_.subscribe("reference/setpoint", 1, &geometricCtrl::targetCallback, this, ros::TransportHints().tcpNoDelay());
+  // multiDOFJointSub_ = nh_.subscribe("/command/trajectory", 1, &geometricCtrl::multiDOFJointCallback, this, ros::TransportHints().tcpNoDelay());
+  // legacy: redundant subscribers, trajectory related
+
   mavstateSub_ = nh_.subscribe("/mavros/state", 1, &geometricCtrl::mavstateCallback, this, ros::TransportHints().tcpNoDelay());
   mavposeSub_ = nh_.subscribe("/mavros/local_position/pose", 1, &geometricCtrl::mavposeCallback, this, ros::TransportHints().tcpNoDelay());
   mavtwistSub_ = nh_.subscribe("/mavros/local_position/velocity_local", 1, &geometricCtrl::mavtwistCallback, this, ros::TransportHints().tcpNoDelay());
-  mavThrustSub_ = nh_.subscribe("/mavros/getThrustSetpoint/thrustSetpoint", 1, &geometricCtrl::mavThrustCallback, this, ros::TransportHints().tcpNoDelay());
   mavimuSub_ = nh_.subscribe("/mavros/imu/data", 1, &geometricCtrl::mavimuCallback, this, ros::TransportHints().tcpNoDelay());
   mavBatterySub_ = nh_.subscribe("/mavros/battery", 1, &geometricCtrl::mavBatteryCallback, this, ros::TransportHints().tcpNoDelay());
 
   waypointsStatusSub_ = nh_.subscribe("/tracking_completed", 1, &geometricCtrl::waypointsStatusCallback, this, ros::TransportHints().tcpNoDelay());
 
-  ctrltriggerServ_ = nh_.advertiseService("tigger_rlcontroller", &geometricCtrl::ctrltriggerCallback, this);
-  
-  cmdloop_timer_ = nh_.createTimer(ros::Duration(0.01), &geometricCtrl::cmdloopCallback, this);    // Define timer for constant loop rate
-  statusloop_timer_ = nh_.createTimer(ros::Duration(1), &geometricCtrl::statusloopCallback, this); // Define timer for constant loop rate
-  
+  // ctrltriggerServ_ = nh_.advertiseService("tigger_rlcontroller", &geometricCtrl::ctrltriggerCallback, this);
+  // legacy: redundant service, control related
+
   // const bool oneshot = false;
   // const bool autostart = false;
   // pathloop_timer_ = nh_.createTimer(ros::Duration(0.5), &geometricCtrl::pathloopCallback, this, oneshot, autostart);
+  // legacy: redundant subscribers, trajectory related
 
   angularVelPub_ = nh_.advertise<mavros_msgs::AttitudeTarget>("command/bodyrate_command", 1);
   referencePosePub_ = nh_.advertise<geometry_msgs::PoseStamped>("reference/pose", 1);
-  target_pose_pub_ = nh_.advertise<geometry_msgs::PoseStamped>("/mavros/setpoint_position/local", 10);
-  posehistoryPub_ = nh_.advertise<nav_msgs::Path>("/geometric_controller/path", 10);
+  // target_pose_pub_ = nh_.advertise<geometry_msgs::PoseStamped>("/mavros/setpoint_position/local", 10);
+  // legacy: redundant functions, landing motion related
+
+  // posehistoryPub_ = nh_.advertise<nav_msgs::Path>("/geometric_controller/path", 10);
+  // legacy: redundant functions, rviz related
+
   systemstatusPub_ = nh_.advertise<mavros_msgs::CompanionProcessStatus>("/mavros/companion_process/status", 1);
 
   jointAnglePub_ = nh_.advertise<std_msgs::Float64>("/dynamixel_goal_position", 10);
@@ -59,8 +63,12 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   set_mode_client_ = nh_.serviceClient<mavros_msgs::SetMode>("/mavros/set_mode");
   // land_service_ = nh_.advertiseService("land", &geometricCtrl::landCallback, this);
 
-  release_service_ = nh_.advertiseService("release", &geometricCtrl::releaseCallback, this);
+  // release_service_ = nh_.advertiseService("release", &geometricCtrl::releaseCallback, this);
   // path_client_ = nh_.serviceClient<uav_motion::generatePath>("generate_path");
+  // legacy: redundant subscribers, px4 service related
+
+  cmdloop_timer_ = nh_.createTimer(ros::Duration(0.01), &geometricCtrl::cmdloopCallback, this);    // Define timer for constant loop rate
+  statusloop_timer_ = nh_.createTimer(ros::Duration(1), &geometricCtrl::statusloopCallback, this); // Define timer for constant loop rate
 
   nh_private_.param<string>("mavname", mav_name_, "iris");
   nh_private_.param<int>("ctrl_mode", ctrl_mode_, ERROR_QUATERNION);
@@ -96,7 +104,7 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
 
   D_ << dx_, dy_, dz_;
 
-  tau << tau_x, tau_y, tau_z;
+  // tau << tau_x, tau_y, tau_z;
 
   double position_p_x, position_p_y, position_p_z;
   double position_Kp1_x, position_Kp1_y, position_Kp1_z;
@@ -112,9 +120,15 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   nh_.param<double>("/controller/position_Kp2/y", position_Kp2_y, 0.01);
   nh_.param<double>("/controller/position_Kp2/z", position_Kp2_z, 0.02);
   nh_.param<double>("/controller/position_sigma", sigma_1, 0.02);
-  
+
   nh_.param<double>("/controller/gamma_1", gamma_1, 0.02);
   nh_.param<double>("/uav/mass", vehicle_mass, 1.0);
+
+  Kp << position_p_x, position_p_y, position_p_z;
+  Kp_1 << position_Kp1_x, position_Kp1_y, position_Kp1_z;
+  Kp_2 << position_Kp2_x, position_Kp2_y, position_Kp2_z;
+  lambda_1 << position_p_x / position_Kp1_x, position_p_y / position_Kp1_y, position_p_z / position_Kp1_z;
+  mass_hat = vehicle_mass;
 
   nh_.param<double>("/release/idle_thrust", vehicle_idle_thrust, 0.15);
   nh_.param<double>("/release/release_thrust", vehicle_release_thrust, 0.15);
@@ -136,18 +150,12 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   nh_.param<int>("/uav/test_mode", test_mode, 0);
 
   nh_.param<double>("/morph/max_angle", joint_max_angle, 140);
-  nh_.param<double>("/morph/min_angle", joint_min_angle, 120);
-  nh_.param<double>("/morph/morphing_start_time", morphing_start_time, 5);
-  nh_.param<double>("/morph/morphing_time", morphing_time, 4);
+  nh_.param<double>("/morph/min_angle", joint_min_angle, 100);
+  nh_.param<double>("/morph/morphing_start_time", morphing_start_time, 25);
+  nh_.param<double>("/morph/morphing_time", morphing_time, 1);
   joint_angle_ = joint_max_angle;
-  control_step = 0; 
+  control_step = 0;
   retry_times = 0;
-  
-  Kp << position_p_x, position_p_y, position_p_z;
-  Kp_1 << position_Kp1_x, position_Kp1_y, position_Kp1_z;
-  Kp_2 << position_Kp2_x, position_Kp2_y, position_Kp2_z;
-  lambda_1 << position_p_x / position_Kp1_x, position_p_y / position_Kp1_y, position_p_z / position_Kp1_z;
-  mass_hat = vehicle_mass;
 
   cmdReleasingRate_ << 0.0, 0.0, vehicle_release_rate_z, vehicle_release_thrust;
   cmdIdleRate_ << 0.0, 0.0, 0.0, vehicle_idle_thrust;
@@ -163,7 +171,7 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   // observer & sliding window filter
   force_ext_estimator.initialize(vehicle_mass, K_f);
   force_ext_filter.set_filter(3, 10);
-  
+
   outFile.open("/home/ubuntu/uav_motion_ws/record/record.csv");
   outFileParamCheck.open("/home/ubuntu/uav_motion_ws/record/ParamCheck.csv");
   outFileInnerCheck.open("/home/ubuntu/uav_motion_ws/record/InnerCheck.csv");
@@ -172,25 +180,6 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
 geometricCtrl::~geometricCtrl()
 {
   // Destructor
-}
-
-void geometricCtrl::targetCallback(const geometry_msgs::TwistStamped &msg)
-{
-
-  reference_request_last_ = reference_request_now_;
-  targetPos_prev_ = targetPos_;
-  targetVel_prev_ = targetVel_;
-
-  reference_request_now_ = ros::Time::now();
-  reference_request_dt_ = (reference_request_now_ - reference_request_last_).toSec();
-
-  targetPos_ = toEigen(msg.twist.angular);
-  targetVel_ = toEigen(msg.twist.linear);
-
-  if (reference_request_dt_ > 0)
-    targetAcc_ = (targetVel_ - targetVel_prev_) / reference_request_dt_;
-  else
-    targetAcc_ = Eigen::Vector3d::Zero();
 }
 
 void geometricCtrl::flattargetCallback(const controller_msgs::FlatTarget &msg)
@@ -248,24 +237,56 @@ void geometricCtrl::yawtargetCallback(const std_msgs::Float32 &msg)
   }
 }
 
-void geometricCtrl::multiDOFJointCallback(const trajectory_msgs::MultiDOFJointTrajectory &msg)
+// void geometricCtrl::targetCallback(const geometry_msgs::TwistStamped &msg)
+// {
+
+//   reference_request_last_ = reference_request_now_;
+//   targetPos_prev_ = targetPos_;
+//   targetVel_prev_ = targetVel_;
+
+//   reference_request_now_ = ros::Time::now();
+//   reference_request_dt_ = (reference_request_now_ - reference_request_last_).toSec();
+
+//   targetPos_ = toEigen(msg.twist.angular);
+//   targetVel_ = toEigen(msg.twist.linear);
+
+//   if (reference_request_dt_ > 0)
+//     targetAcc_ = (targetVel_ - targetVel_prev_) / reference_request_dt_;
+//   else
+//     targetAcc_ = Eigen::Vector3d::Zero();
+// }
+
+// void geometricCtrl::multiDOFJointCallback(const trajectory_msgs::MultiDOFJointTrajectory &msg)
+// {
+
+//   trajectory_msgs::MultiDOFJointTrajectoryPoint pt = msg.points[0];
+//   reference_request_last_ = reference_request_now_;
+
+//   targetPos_prev_ = targetPos_;
+//   targetVel_prev_ = targetVel_;
+
+//   reference_request_now_ = ros::Time::now();
+//   reference_request_dt_ = (reference_request_now_ - reference_request_last_).toSec();
+
+//   targetPos_ << pt.transforms[0].translation.x, pt.transforms[0].translation.y, pt.transforms[0].translation.z;
+//   targetVel_ << pt.velocities[0].linear.x, pt.velocities[0].linear.y, pt.velocities[0].linear.z;
+
+//   targetAcc_ << pt.accelerations[0].linear.x, pt.accelerations[0].linear.y, pt.accelerations[0].linear.z;
+//   targetJerk_ = Eigen::Vector3d::Zero();
+//   targetSnap_ = Eigen::Vector3d::Zero();
+// }
+// legacy: redundant subscribers, trajectory related
+
+void geometricCtrl::mavstateCallback(const mavros_msgs::State::ConstPtr &msg)
 {
-
-  trajectory_msgs::MultiDOFJointTrajectoryPoint pt = msg.points[0];
-  reference_request_last_ = reference_request_now_;
-
-  targetPos_prev_ = targetPos_;
-  targetVel_prev_ = targetVel_;
-
-  reference_request_now_ = ros::Time::now();
-  reference_request_dt_ = (reference_request_now_ - reference_request_last_).toSec();
-
-  targetPos_ << pt.transforms[0].translation.x, pt.transforms[0].translation.y, pt.transforms[0].translation.z;
-  targetVel_ << pt.velocities[0].linear.x, pt.velocities[0].linear.y, pt.velocities[0].linear.z;
-
-  targetAcc_ << pt.accelerations[0].linear.x, pt.accelerations[0].linear.y, pt.accelerations[0].linear.z;
-  targetJerk_ = Eigen::Vector3d::Zero();
-  targetSnap_ = Eigen::Vector3d::Zero();
+  current_state_ = *msg;
+  if (current_state_.mode == "OFFBOARD" && current_state_.armed && current_state_.system_status != 8)
+  {
+    // offboard && armed && not killed
+    control_available_ = true;
+  }
+  else
+    control_available_ = false;
 }
 
 void geometricCtrl::mavposeCallback(const geometry_msgs::PoseStamped &msg)
@@ -284,7 +305,7 @@ void geometricCtrl::mavposeCallback(const geometry_msgs::PoseStamped &msg)
 
   Eigen::Matrix3d rotmat;
   rotmat = quat2RotMatrix(mavAtt_);
-  mavAtt_euler_ = rotmat2Euler(rotmat); 
+  mavAtt_euler_ = rotmat2Euler(rotmat);
 }
 
 void geometricCtrl::mavtwistCallback(const geometry_msgs::TwistStamped &msg)
@@ -296,7 +317,8 @@ void geometricCtrl::mavtwistCallback(const geometry_msgs::TwistStamped &msg)
 void geometricCtrl::mavimuCallback(const sensor_msgs::Imu &msg)
 {
   mavAcc_ = toEigen(msg.linear_acceleration);
-  if (mavAcc_(2) < 7.0 && mavPos_(2) < (docking_actual_altitude - 0.02)) dropping_detected = true;
+  if (mavAcc_(2) < 7.0 && mavPos_(2) < (docking_actual_altitude - 0.02))
+    dropping_detected = true;
 }
 
 void geometricCtrl::mavBatteryCallback(const sensor_msgs::BatteryState &msg)
@@ -304,16 +326,16 @@ void geometricCtrl::mavBatteryCallback(const sensor_msgs::BatteryState &msg)
   batteryVoltage = double(msg.voltage);
 }
 
-void geometricCtrl::mavThrustCallback(const mavros_msgs::ThrustSPFromPX4 &msg)
-{
-  thrustFromPX4 = msg.xyz[2];
-}
+// void geometricCtrl::mavThrustCallback(const mavros_msgs::ThrustSPFromPX4 &msg)
+// {
+//   thrustFromPX4 = msg.xyz[2];
+// }
 
 void geometricCtrl::waypointsStatusCallback(const std_msgs::Bool &msg)
 {
-  if (msg.data) 
+  if (msg.data)
     ready_to_dock_ = true;
-    ROS_INFO("waypoints publishing finished");
+  ROS_INFO("waypoints publishing finished");
 }
 
 // bool geometricCtrl::landCallback(std_srvs::SetBool::Request &request, std_srvs::SetBool::Response &response)
@@ -321,82 +343,90 @@ void geometricCtrl::waypointsStatusCallback(const std_msgs::Bool &msg)
 //   node_state = LANDING;
 // }
 
-bool geometricCtrl::releaseCallback(uav_motion::release::Request &req, uav_motion::release::Response &res)
-{
-  if (req.request) 
-  {
-    ROS_INFO("got release call");
-    call_for_release = true;
-    res.success = true;
-  } 
-  else 
-  {
-    res.success = false;
-  }
-  return true;
-}
+// bool geometricCtrl::releaseCallback(uav_motion::release::Request &req, uav_motion::release::Response &res)
+// {
+//   if (req.request)
+//   {
+//     ROS_INFO("got release call");
+//     call_for_release = true;
+//     res.success = true;
+//   }
+//   else
+//   {
+//     res.success = false;
+//   }
+//   return true;
+// }
+// legacy: redundant service
 
 void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
 {
   switch (node_state)
   {
-    case WAITING_FOR_HOME_POSE:
-      waitForPredicate(&received_home_pose, "Waiting for home pose...");
-      ROS_INFO("Got pose! Drone Ready to be armed.");
-      targetPos_ = mavPos_;
-      node_state = WAITING_FOR_OFFBOARD_TRIGGER;
-      break;
+  case WAITING_FOR_HOME_POSE:
+    waitForPredicate(&received_home_pose, "Waiting for home pose...");
+    ROS_INFO("Got pose! Drone Ready to be armed.");
+    targetPos_ = mavPos_;
+    node_state = WAITING_FOR_OFFBOARD_TRIGGER;
+    break;
 
-    case WAITING_FOR_OFFBOARD_TRIGGER:
-      pubRateCommands(cmdIdleRate_);
-      if (control_available_)
+  case WAITING_FOR_OFFBOARD_TRIGGER:
+    pubRateCommands(cmdIdleRate_);
+    if (control_available_)
+    {
+      if (mission_)
+        node_state = REALEASING;
+      else
       {
-        if (mission_) node_state = REALEASING;
-        else 
-        {
-          node_state = TRACKING;
-        }
-      }
-        break;
-
-    case REALEASING:
-      ROS_INFO("Now releasing");
-      pubRateCommands(cmdReleasingRate_);
-      if (dropping_detected){
-        ROS_INFO("Dropping detected");
-        droppingPos_ = mavPos_;
-        targetPos_ << mavPos_(0), mavPos_(1), mavPos_(2) - 0.1;
         node_state = TRACKING;
       }
-      break;
+    }
+    break;
 
-    case TRACKING:
-      // if (!feedthrough_enable_)
-      //   computeBodyRateCmd(cmdBodyRate_);
-      computeThrustCmd_asmc();
-      pubReferencePose(targetPos_, q_des);
-      if (test_mode) pubRateCommands(cmdIdleRate_);
-      else pubRateCommands(cmdBodyRate_);
-      pubJointAngle();
-      appendPoseHistory();
-      pubPoseHistory();
-      if (ready_to_dock_) 
-      {
-        node_state = DOCKING;
-        ROS_INFO("switch to docking");
-      }
-      break;
-    case DOCKING:
-      computeThrustCmd_asmc();
-      pubReferencePose(targetPos_, q_des);
-      if (test_mode) pubRateCommands(cmdIdleRate_);
-      else pubRateCommands(cmdBodyRate_);
-      checkDockingPos();
-      break;
-      // how to end docking ?
-    case FINISHED:
-      pubRateCommands(cmdDisarmRate_);
-      break;
+  case REALEASING:
+    ROS_INFO("Now releasing");
+    pubRateCommands(cmdReleasingRate_);
+    if (dropping_detected)
+    {
+      ROS_INFO("Dropping detected");
+      droppingPos_ = mavPos_;
+      targetPos_ << mavPos_(0), mavPos_(1), mavPos_(2) - 0.1;
+      node_state = TRACKING;
+    }
+    break;
+
+  case TRACKING:
+    // if (!feedthrough_enable_)
+    //   computeBodyRateCmd(cmdBodyRate_);
+    computeThrustCmd_asmc();
+    pubReferencePose(targetPos_, q_des);
+    if (test_mode)
+      pubRateCommands(cmdIdleRate_);
+    else
+      pubRateCommands(cmdBodyRate_);
+    pubJointAngle();
+    // appendPoseHistory();
+    // pubPoseHistory();
+    // legacy: redundant functions, rviz related
+    if (ready_to_dock_)
+    {
+      node_state = DOCKING;
+      ROS_INFO("switch to docking");
+    }
+    break;
+  case DOCKING:
+    computeThrustCmd_asmc();
+    pubReferencePose(targetPos_, q_des);
+    if (test_mode)
+      pubRateCommands(cmdIdleRate_);
+    else
+      pubRateCommands(cmdBodyRate_);
+    checkDockingPos();
+    break;
+    // how to end docking ?
+  case FINISHED:
+    pubRateCommands(cmdDisarmRate_);
+    break;
     // case LANDING:
     // {
     //   geometry_msgs::PoseStamped landingmsg;
@@ -422,7 +452,7 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
     outFileParamCheck << "lambda1" << "," << lambda_1(0) << "," << lambda_1(1) << "," << lambda_1(2) << ",\n";
     outFileParamCheck << "Kpos_" << "," << Kpos_(0) << "," << Kpos_(1) << "," << Kpos_(2) << ",\n";
     outFileParamCheck << "Kvel_" << "," << Kvel_(0) << "," << Kvel_(1) << "," << Kvel_(2) << ",\n";
-    
+
     outFile << "setpoint" << "," << targetPos_(0) << "," << targetPos_(1) << "," << targetPos_(2) << "," << "\n";
     outFile << "currentPose" << "," << mavPos_(0) << "," << mavPos_(1) << "," << mavPos_(2) << "," << "\n";
     outFile << "targetVel" << "," << targetVel_(0) << "," << targetVel_(1) << "," << targetVel_(2) << "," << "\n";
@@ -434,24 +464,13 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
     outFile << "current_rate" << "," << mavRate_(0) << "," << mavRate_(1) << "," << mavRate_(2) << "," << "\n";
     outFile << "force_3d" << "," << force_3d(0) << "," << force_3d(1) << "," << force_3d(2) << "," << "\n";
     outFile << "force_feedback" << "," << force_feedback(0) << "," << force_feedback(1) << "," << force_feedback(2) << "," << "\n";
-    outFile << "else" << "," << int(use_impedance_control) << "," << int(docking_state) << "," << control_step << "," << retry_times << ","<< "\n";
+    outFile << "else" << "," << int(use_impedance_control) << "," << int(docking_state) << "," << control_step << "," << retry_times << "," << "\n";
     outFile << "force_ext" << "," << force_ext(0) << "," << force_ext(1) << "," << force_ext(2) << "," << force_desired_vec(2) << "," << "\n";
     outFile << "force_ext_filtered" << "," << force_ext_filtered(0) << "," << force_ext_filtered(1) << "," << force_ext_filtered(2) << "," << "\n";
 
     if (node_state == TRACKING)
       control_step = control_step + 1;
   }
-}
-
-void geometricCtrl::mavstateCallback(const mavros_msgs::State::ConstPtr &msg)
-{
-  current_state_ = *msg;
-  if (current_state_.mode == "OFFBOARD" && current_state_.armed && current_state_.system_status !=8)
-  {
-    // offboard && armed && not killed
-    control_available_ = true;
-  }
-  else control_available_ = false;
 }
 
 void geometricCtrl::statusloopCallback(const ros::TimerEvent &event)
@@ -527,7 +546,7 @@ void geometricCtrl::pubJointAngle()
     joint_angle_ = joint_max_angle - (joint_max_angle - joint_min_angle) * (control_step - morphing_start_step) / morphing_step;
   }
   std_msgs::Float64 joint_angle;
-	joint_angle.data = joint_angle_;
+  joint_angle.data = joint_angle_;
   jointAnglePub_.publish(joint_angle);
   // ROS_INFO("joint angle: %lf", joint_angle_);
 }
@@ -539,16 +558,17 @@ void geometricCtrl::pubFlightState()
   flightStatePub_.publish(msg);
 }
 
-void geometricCtrl::pubPoseHistory()
-{
-  nav_msgs::Path msg;
+// void geometricCtrl::pubPoseHistory()
+// {
+//   nav_msgs::Path msg;
 
-  msg.header.stamp = ros::Time::now();
-  msg.header.frame_id = "map";
-  msg.poses = posehistory_vector_;
+//   msg.header.stamp = ros::Time::now();
+//   msg.header.frame_id = "map";
+//   msg.poses = posehistory_vector_;
 
-  posehistoryPub_.publish(msg);
-}
+//   posehistoryPub_.publish(msg);
+// }
+// legacy: redundant functions, rviz related
 
 void geometricCtrl::pubSystemStatus()
 {
@@ -561,14 +581,15 @@ void geometricCtrl::pubSystemStatus()
   systemstatusPub_.publish(msg);
 }
 
-void geometricCtrl::appendPoseHistory()
-{
-  posehistory_vector_.insert(posehistory_vector_.begin(), vector3d2PoseStampedMsg(mavPos_, mavAtt_));
-  if (posehistory_vector_.size() > posehistory_window_)
-  {
-    posehistory_vector_.pop_back();
-  }
-}
+// void geometricCtrl::appendPoseHistory()
+// {
+//   posehistory_vector_.insert(posehistory_vector_.begin(), vector3d2PoseStampedMsg(mavPos_, mavAtt_));
+//   if (posehistory_vector_.size() > posehistory_window_)
+//   {
+//     posehistory_vector_.pop_back();
+//   }
+// }
+// legacy: redundant functions, rviz related
 
 geometry_msgs::PoseStamped geometricCtrl::vector3d2PoseStampedMsg(Eigen::Vector3d &position, Eigen::Vector4d &orientation)
 {
@@ -634,11 +655,11 @@ void geometricCtrl::computeThrustCmd_asmc()
     delta_1 = s_1 - sigma_1 * sat(s_1 / sigma_1);
 
   Eigen::Matrix<double, 3, 1> p_r_diff2 = targetAcc_ - lambda_1.asDiagonal() * e_1_diff;
-  
+
   // Calculate desired force
   // the gravity direction is opposite to that in our paper
   Eigen::Vector3d force_tmp;
-  force_tmp = vehicle_mass * (-g_ + p_r_diff2)- Kp_1.asDiagonal() * delta_1; 
+  force_tmp = vehicle_mass * (-g_ + p_r_diff2) - Kp_1.asDiagonal() * delta_1;
   if (sigma_1 != 0)
     force_tmp = vehicle_mass * (-g_ + p_r_diff2) - Kp_1.asDiagonal() * delta_1 - Kp_2.asDiagonal() * sat(s_1 / sigma_1);
 
@@ -691,14 +712,14 @@ void geometricCtrl::computeThrustCmd_normal()
   const Eigen::Vector3d errPos = mavPos_ - targetPos_;
   const Eigen::Vector3d errVel = mavVel_ - targetVel_;
 
-  force_feedback = - (Kp.asDiagonal() * errPos + Kp_1.asDiagonal() * errVel);
+  force_feedback = -(Kp.asDiagonal() * errPos + Kp_1.asDiagonal() * errVel);
   // feedback force clip
   // note that we directly compare force with acc since mass is just around 1
   if (force_feedback.norm() > max_fb_acc_)
   {
     force_feedback = (max_fb_acc_ / force_feedback.norm()) * force_feedback;
   }
-  
+
   if (use_impedance_control)
     force_3d = force_feedback - vehicle_mass * g_ + vehicle_mass * targetAcc_ - force_desired_vec;
   else
@@ -706,7 +727,7 @@ void geometricCtrl::computeThrustCmd_normal()
 
   q_des = acc2quaternion(force_3d, mavYaw_);
   cmdBodyRate_ = geometric_attcontroller(q_des, force_3d, mavAtt_); // Calculate BodyRate
-  
+
   if (node_state == TRACKING || node_state == DOCKING)
   {
     // update external force estimation
@@ -722,81 +743,79 @@ void geometricCtrl::computeThrustCmd_normal()
 
 void geometricCtrl::checkDockingPos()
 {
-  switch (docking_state) {
-    case INIT_ALIGN:
-      if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 
-          && targetPos_(2) < docking_final_altitude) 
-      {
-        docking_state = ASCEND_TRACK;
-        use_impedance_control = false;
-      }
-      break;
+  switch (docking_state)
+  {
+  case INIT_ALIGN:
+    if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 && targetPos_(2) < docking_final_altitude)
+    {
+      docking_state = ASCEND_TRACK;
+      use_impedance_control = false;
+    }
+    break;
 
-    case ASCEND_TRACK:
-      if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 
-          && targetPos_(2) <= docking_final_altitude) 
+  case ASCEND_TRACK:
+    if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 && targetPos_(2) <= docking_final_altitude)
+    {
+      // already closed to actual altitude
+      if (abs(mavPos_(2) - docking_actual_altitude) < 0.015)
       {
-        // already closed to actual altitude
-        if (abs(mavPos_(2) - docking_actual_altitude) < 0.015)
-        {
-          docking_state = IMPEDANCE_CTRL;
-          docking_count = 0;
-        }
-        // force protection
-        // we use 'less than' since force_ext and force_desired are both negative
-        else if (force_ext(2) < force_desired_vec(2) - 0.5)
-        {
-          targetPos_(2) = docking_actual_altitude - 0.05;
-          use_impedance_control = false;
-        }
-
-        else
-        {
-          targetPos_(2) = min(targetPos_(2) + 0.001, docking_final_altitude);
-          use_impedance_control = false;
-        }
+        docking_state = IMPEDANCE_CTRL;
+        docking_count = 0;
       }
-      
-      else if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() > 0.015 
-          && targetPos_(2) >= docking_actual_altitude)
+      // force protection
+      // we use 'less than' since force_ext and force_desired are both negative
+      else if (force_ext(2) < force_desired_vec(2) - 0.5)
       {
         targetPos_(2) = docking_actual_altitude - 0.05;
         use_impedance_control = false;
       }
-      break;
 
-    case IMPEDANCE_CTRL:
-      docking_count++;
-      use_impedance_control = true;
-      if (docking_count > 400) 
+      else
       {
-        targetPos_(2) = docking_actual_altitude - 0.1; // 下降到实际对接位置下方10cm
-        retry_count = 0;
-        docking_state = RETRY_ALIGN;
+        targetPos_(2) = min(targetPos_(2) + 0.001, docking_final_altitude);
+        use_impedance_control = false;
       }
-      break;
+    }
 
-    case RETRY_ALIGN:
-      if (mavPos_(2) < docking_actual_altitude - 0.02) 
-      {
-        retry_count = 0;
-        retry_times ++;
-        force_desired -= 0.7;
-        docking_state = INIT_ALIGN; // 重新开始对接流程
-      } 
-      else 
-      {
-        retry_count++;
-        if (retry_count > 300) 
-        {
-          docking_state = IDLE;
-        }// 对接成功，切换到空闲
-      }
-      break;
+    else if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() > 0.015 && targetPos_(2) >= docking_actual_altitude)
+    {
+      targetPos_(2) = docking_actual_altitude - 0.05;
+      use_impedance_control = false;
+    }
+    break;
 
-    case IDLE:
-      node_state = FINISHED;
-      // 成功对接后的静止状态，可以切换主状态或等待指令
+  case IMPEDANCE_CTRL:
+    docking_count++;
+    use_impedance_control = true;
+    if (docking_count > 400)
+    {
+      targetPos_(2) = docking_actual_altitude - 0.1; // 下降到实际对接位置下方10cm
+      retry_count = 0;
+      docking_state = RETRY_ALIGN;
+    }
+    break;
+
+  case RETRY_ALIGN:
+    if (mavPos_(2) < docking_actual_altitude - 0.02)
+    {
+      retry_count = 0;
+      retry_times++;
+      force_desired -= 0.7;
+      docking_state = INIT_ALIGN; // 重新开始对接流程
+    }
+    else
+    {
+      retry_count++;
+      if (retry_count > 300)
+      {
+        docking_state = IDLE;
+      } // 对接成功，切换到空闲
+    }
+    break;
+
+  case IDLE:
+    node_state = FINISHED;
+    // 成功对接后的静止状态，可以切换主状态或等待指令
     break;
   }
 }
@@ -886,11 +905,12 @@ Eigen::Vector4d geometricCtrl::acc2quaternion(const Eigen::Vector3d vector_acc, 
   return quat;
 }
 
-Eigen::Vector3d geometricCtrl::rotmat2Euler(const Eigen::Matrix3d &rotmat){
+Eigen::Vector3d geometricCtrl::rotmat2Euler(const Eigen::Matrix3d &rotmat)
+{
   Eigen::Vector3d rpy;
-  rpy << atan2(rotmat(2,1), rotmat(2,2)),
-    atan2(-rotmat(2,0), sqrt(rotmat(2,1)*rotmat(2,1)+rotmat(2,2)*rotmat(2,2))),
-    atan2(rotmat(1,0), rotmat(0,0));
+  rpy << atan2(rotmat(2, 1), rotmat(2, 2)),
+      atan2(-rotmat(2, 0), sqrt(rotmat(2, 1) * rotmat(2, 1) + rotmat(2, 2) * rotmat(2, 2))),
+      atan2(rotmat(1, 0), rotmat(0, 0));
   return rpy;
 }
 
@@ -914,13 +934,15 @@ Eigen::Vector4d geometricCtrl::geometric_attcontroller(const Eigen::Vector4d &re
   error_att = 0.5 * matrix_hat_inv(rotmat_d.transpose() * rotmat - rotmat.transpose() * rotmat);
   ratecmd.head(3) = (2.0 / attctrl_tau_) * error_att;
 
-  if (ratecmd(2) > max_rate_yaw) ratecmd(2) = max_rate_yaw;
-  else if (ratecmd(2) < - max_rate_yaw) ratecmd(2) = - max_rate_yaw;
-  
+  if (ratecmd(2) > max_rate_yaw)
+    ratecmd(2) = max_rate_yaw;
+  else if (ratecmd(2) < -max_rate_yaw)
+    ratecmd(2) = -max_rate_yaw;
+
   zb = rotmat.col(2);
 
   ratecmd(3) = std::max(0.0, std::min(1.0, norm_thrust_const_ * ref_acc.dot(zb) + norm_thrust_offset_)); // Calculate thrust
-  double scaling_factor = mass_hat / vehicle_mass; 
+  double scaling_factor = mass_hat / vehicle_mass;
   ratecmd(3) = ratecmd(3) * scaling_factor;
 
   return ratecmd;
@@ -958,68 +980,70 @@ void geometricCtrl::getErrors(Eigen::Vector3d &pos, Eigen::Vector3d &vel)
   vel = mavVel_ - targetVel_;
 }
 
-bool geometricCtrl::ctrltriggerCallback(std_srvs::SetBool::Request &req,
-                                        std_srvs::SetBool::Response &res)
-{
-  unsigned char mode = req.data;
+// bool geometricCtrl::ctrltriggerCallback(std_srvs::SetBool::Request &req,
+//                                         std_srvs::SetBool::Response &res)
+// {
+//   unsigned char mode = req.data;
 
-  ctrl_mode_ = mode;
-  res.success = ctrl_mode_;
-  res.message = "controller triggered";
-}
+//   ctrl_mode_ = mode;
+//   res.success = ctrl_mode_;
+//   res.message = "controller triggered";
+// }
+// legacy: redundant service, control related
 
 void geometricCtrl::setBodyRateCommand(Eigen::Vector4d bodyrate_command)
 {
   cmdBodyRate_ = bodyrate_command;
 }
 
-void geometricCtrl::setFeedthrough(bool feed_through)
-{
-  feedthrough_enable_ = feed_through;
-}
+// void geometricCtrl::setFeedthrough(bool feed_through)
+// {
+//   feedthrough_enable_ = feed_through;
+// }
 
-void geometricCtrl::dynamicReconfigureCallback(geometric_controller::GeometricControllerConfig &config, uint32_t level)
-{
+// void geometricCtrl::dynamicReconfigureCallback(geometric_controller::GeometricControllerConfig &config, uint32_t level)
+// {
 
-  if (max_fb_acc_ != config.max_acc)
-  {
-    max_fb_acc_ = config.max_acc;
-    ROS_INFO("Reconfigure request : max_acc = %.2f ", config.max_acc);
-  }
-  else if (Kpos_x_ != config.Kp_x)
-  {
-    Kpos_x_ = config.Kp_x;
-    ROS_INFO("Reconfigure request : Kp_x  = %.2f  ", config.Kp_x);
-  }
-  else if (Kpos_y_ != config.Kp_y)
-  {
-    Kpos_y_ = config.Kp_y;
-    ROS_INFO("Reconfigure request : Kp_y  = %.2f  ", config.Kp_y);
-  }
-  else if (Kpos_z_ != config.Kp_z)
-  {
-    Kpos_z_ = config.Kp_z;
-    ROS_INFO("Reconfigure request : Kp_z  = %.2f  ", config.Kp_z);
-  }
-  else if (Kvel_x_ != config.Kv_x)
-  {
-    Kvel_x_ = config.Kv_x;
-    ROS_INFO("Reconfigure request : Kv_x  = %.2f  ", config.Kv_x);
-  }
-  else if (Kvel_y_ != config.Kv_y)
-  {
-    Kvel_y_ = config.Kv_y;
-    ROS_INFO("Reconfigure request : Kv_y =%.2f  ", config.Kv_y);
-  }
-  else if (Kvel_z_ != config.Kv_z)
-  {
-    Kvel_z_ = config.Kv_z;
-    ROS_INFO("Reconfigure request : Kv_z  = %.2f  ", config.Kv_z);
-  }
+//   if (max_fb_acc_ != config.max_acc)
+//   {
+//     max_fb_acc_ = config.max_acc;
+//     ROS_INFO("Reconfigure request : max_acc = %.2f ", config.max_acc);
+//   }
+//   else if (Kpos_x_ != config.Kp_x)
+//   {
+//     Kpos_x_ = config.Kp_x;
+//     ROS_INFO("Reconfigure request : Kp_x  = %.2f  ", config.Kp_x);
+//   }
+//   else if (Kpos_y_ != config.Kp_y)
+//   {
+//     Kpos_y_ = config.Kp_y;
+//     ROS_INFO("Reconfigure request : Kp_y  = %.2f  ", config.Kp_y);
+//   }
+//   else if (Kpos_z_ != config.Kp_z)
+//   {
+//     Kpos_z_ = config.Kp_z;
+//     ROS_INFO("Reconfigure request : Kp_z  = %.2f  ", config.Kp_z);
+//   }
+//   else if (Kvel_x_ != config.Kv_x)
+//   {
+//     Kvel_x_ = config.Kv_x;
+//     ROS_INFO("Reconfigure request : Kv_x  = %.2f  ", config.Kv_x);
+//   }
+//   else if (Kvel_y_ != config.Kv_y)
+//   {
+//     Kvel_y_ = config.Kv_y;
+//     ROS_INFO("Reconfigure request : Kv_y =%.2f  ", config.Kv_y);
+//   }
+//   else if (Kvel_z_ != config.Kv_z)
+//   {
+//     Kvel_z_ = config.Kv_z;
+//     ROS_INFO("Reconfigure request : Kv_z  = %.2f  ", config.Kv_z);
+//   }
 
-  Kpos_ << -Kpos_x_, -Kpos_y_, -Kpos_z_;
-  Kvel_ << -Kvel_x_, -Kvel_z_, -Kvel_z_;
-}
+//   Kpos_ << -Kpos_x_, -Kpos_y_, -Kpos_z_;
+//   Kvel_ << -Kvel_x_, -Kvel_z_, -Kvel_z_;
+// }
+// legacy: redundant functions, dynamic reconfigure related
 
 // using namespace RAI;
 int main(int argc, char **argv)
@@ -1030,10 +1054,11 @@ int main(int argc, char **argv)
 
   geometricCtrl *geometricController = new geometricCtrl(nh, nh_private);
 
-  dynamic_reconfigure::Server<geometric_controller::GeometricControllerConfig> srv;
-  dynamic_reconfigure::Server<geometric_controller::GeometricControllerConfig>::CallbackType f;
-  f = boost::bind(&geometricCtrl::dynamicReconfigureCallback, geometricController, _1, _2);
-  srv.setCallback(f);
+  // dynamic_reconfigure::Server<geometric_controller::GeometricControllerConfig> srv;
+  // dynamic_reconfigure::Server<geometric_controller::GeometricControllerConfig>::CallbackType f;
+  // f = boost::bind(&geometricCtrl::dynamicReconfigureCallback, geometricController, _1, _2);
+  // srv.setCallback(f);
+  // legacy: redundant functions, dynamic reconfigure related
 
   ros::spin();
   return 0;

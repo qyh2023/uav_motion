@@ -30,7 +30,7 @@
 #include <mavros_msgs/CommandBool.h>
 #include <mavros_msgs/AttitudeTarget.h>
 #include <mavros_msgs/CompanionProcessStatus.h>
-#include <mavros_msgs/ThrustSPFromPX4.h>
+// #include <mavros_msgs/ThrustSPFromPX4.h>
 
 #include <uav_motion/release.h>
 // #include "uav_motion/generatePath.h"
@@ -70,34 +70,35 @@ private:
   ros::NodeHandle nh_;
   ros::NodeHandle nh_private_;
 
-  ros::Subscriber referenceSub_;
-  ros::Subscriber flatreferenceSub_;
-  ros::Subscriber multiDOFJointSub_;
-  
-  ros::Subscriber mavimuSub_;
-  ros::Subscriber mavstateSub_;
-  ros::Subscriber mavposeSub_, gzmavposeSub_;
-  ros::Subscriber mavtwistSub_;
   ros::Subscriber yawreferenceSub_;
-  ros::Subscriber mavThrustSub_;
+  ros::Subscriber flatreferenceSub_;
+  // ros::Subscriber referenceSub_;
+  // ros::Subscriber multiDOFJointSub_;
+  // legacy: redundant subscribers, trajectory related
+
+  ros::Subscriber mavstateSub_;
+  ros::Subscriber mavposeSub_;
+  ros::Subscriber mavtwistSub_;
+  ros::Subscriber mavimuSub_;
   ros::Subscriber mavBatterySub_;
 
-  ros::Subscriber waypointsStatusSub_;  
-  
-  ros::Publisher rotorVelPub_, angularVelPub_, target_pose_pub_;
+  ros::Subscriber waypointsStatusSub_;
+
+  ros::Publisher angularVelPub_;
+  // ros::Publisher target_pose_pub_;
   ros::Publisher referencePosePub_;
-  ros::Publisher posehistoryPub_;
+  // ros::Publisher posehistoryPub_;
   ros::Publisher systemstatusPub_;
   ros::Publisher jointAnglePub_;
-
   ros::Publisher flightStatePub_;
 
   ros::ServiceClient arming_client_;
   ros::ServiceClient set_mode_client_;
-  ros::ServiceServer ctrltriggerServ_;
+  // ros::ServiceServer ctrltriggerServ_;
   // ros::ServiceServer land_service_;
-  ros::ServiceServer release_service_;
+  // ros::ServiceServer release_service_;
   ros::Timer cmdloop_timer_, statusloop_timer_;
+
   ros::Time last_request_, reference_request_now_, reference_request_last_;
 
   ofstream outFile;
@@ -123,20 +124,20 @@ private:
   mavros_msgs::CommandBool arm_cmd_;
   std::vector<geometry_msgs::PoseStamped> posehistory_vector_;
   MAV_STATE companion_state_ = MAV_STATE::MAV_STATE_ACTIVE;
-  bool control_available_;  // offboard && armed && not killed
+  bool control_available_; // offboard && armed && not killed
 
   Eigen::Vector3d targetPos_, targetVel_, targetAcc_, targetJerk_, targetSnap_, targetPos_prev_, targetVel_prev_;
   Eigen::Vector3d mavPos_, mavVel_, mavAcc_, mavRate_;
   Eigen::Vector3d mavAtt_euler_, att_des_euler;
   double mavYaw_;
-  double thrustFromPX4;
+  // double thrustFromPX4;
   Eigen::Vector3d g_;
   Eigen::Vector4d mavAtt_, q_des;
   Eigen::Vector4d cmdBodyRate_; //{wx, wy, wz, Thrust}
   Eigen::Vector4d cmdIdleRate_; //{wx, wy, wz, Thrust}
   Eigen::Vector4d cmdActual_;
   Eigen::Vector3d Kpos_, Kvel_, D_;
-  Eigen::Vector3d a0, a1, tau;
+  // Eigen::Vector3d a0, a1, tau;
   double tau_x, tau_y, tau_z;
   double Kpos_x_, Kpos_y_, Kpos_z_, Kvel_x_, Kvel_y_, Kvel_z_;
   Eigen::Vector3d a_fb, a_des;
@@ -202,21 +203,21 @@ private:
   void pubJointAngle();
 
   void appendPoseHistory();
-  
+
   void odomCallback(const nav_msgs::OdometryConstPtr &odomMsg);
   void targetCallback(const geometry_msgs::TwistStamped &msg);
   void flattargetCallback(const controller_msgs::FlatTarget &msg);
   void yawtargetCallback(const std_msgs::Float32 &msg);
   void multiDOFJointCallback(const trajectory_msgs::MultiDOFJointTrajectory &msg);
-  
+
   void keyboardCallback(const geometry_msgs::Twist &msg);
   void cmdloopCallback(const ros::TimerEvent &event);
-  
+
   void mavimuCallback(const sensor_msgs::Imu &msg);
   void mavstateCallback(const mavros_msgs::State::ConstPtr &msg);
   void mavposeCallback(const geometry_msgs::PoseStamped &msg);
   void mavtwistCallback(const geometry_msgs::TwistStamped &msg);
-  void mavThrustCallback(const mavros_msgs::ThrustSPFromPX4 &msg);
+  // void mavThrustCallback(const mavros_msgs::ThrustSPFromPX4 &msg);
   void mavBatteryCallback(const sensor_msgs::BatteryState &msg);
 
   bool releaseCallback(uav_motion::release::Request &req, uav_motion::release::Response &res);
@@ -229,7 +230,7 @@ private:
   Eigen::Matrix3d quat2RotMatrix(const Eigen::Vector4d q);
   Eigen::Vector3d rotmat2Euler(const Eigen::Matrix3d &rotmat);
   geometry_msgs::PoseStamped vector3d2PoseStampedMsg(Eigen::Vector3d &position, Eigen::Vector4d &orientation);
-  
+
   void computeBodyRateCmd(Eigen::Vector4d &bodyrate_cmd);
   void computeThrustCmd_asmc();
   void computeThrustCmd_normal();
@@ -260,13 +261,14 @@ private:
     FINISHED
   } node_state;
 
-  enum DockingSubState {
+  enum DockingSubState
+  {
     INIT_ALIGN,
     ASCEND_TRACK,
     IMPEDANCE_CTRL,
     RETRY_ALIGN,
     IDLE
-  } docking_state; 
+  } docking_state;
 
   template <class T>
   void waitForPredicate(const T *pred, const std::string &msg, double hz = 2.0)
@@ -281,7 +283,6 @@ private:
   };
   geometry_msgs::Pose home_pose_;
   bool received_home_pose;
-
 
 public:
   void dynamicReconfigureCallback(geometric_controller::GeometricControllerConfig &config, uint32_t level);
