@@ -38,11 +38,6 @@ cs_add_executable(geometric_controller
 )
 
 catkin_install_python(PROGRAMS
-  scripts/waypoint_generator_test.py
-  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
-)
-
-catkin_install_python(PROGRAMS
   scripts/waypoint_generator2.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )

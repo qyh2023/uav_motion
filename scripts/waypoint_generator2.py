@@ -90,7 +90,7 @@ if __name__ == '__main__':
 
     # 读取路径点
     waypoints = read_waypoints_from_file(
-        '/home/ubuntu/uav_motion_ws/src/uav_motion/launch/waypoints.txt')
+        './src/uav_motion/launch/waypoints.txt')
 
     if not waypoints:
         rospy.logerr("No valid waypoints loaded.")
