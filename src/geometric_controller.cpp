@@ -80,8 +80,8 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   nh_private_.param<double>("drag_dy", dy_, 0.0);
   nh_private_.param<double>("drag_dz", dz_, 0.0);
   nh_private_.param<double>("attctrl_constant", attctrl_tau_, 0.1);
-  nh_private_.param<double>("normalizedthrust_constant", norm_thrust_const_, 0.05); // 1 / max acceleration
-  nh_private_.param<double>("normalizedthrust_offset", norm_thrust_offset_, 0.1);   // 1 / max acceleration
+  // nh_private_.param<double>("normalizedthrust_constant", norm_thrust_const_, 0.05); // 1 / max acceleration
+  // nh_private_.param<double>("normalizedthrust_offset", norm_thrust_offset_, 0.1);   // 1 / max acceleration
   nh_private_.param<double>("Kp_x", Kpos_x_, 8.0);
   nh_private_.param<double>("Kp_y", Kpos_y_, 8.0);
   nh_private_.param<double>("Kp_z", Kpos_z_, 10.0);
@@ -104,7 +104,8 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
 
   D_ << dx_, dy_, dz_;
 
-  // tau << tau_x, tau_y, tau_z;
+  nh_.param<double>("/thrust/normalizedthrust_constant", norm_thrust_const_, 0.05); // 1 / max acceleration
+  nh_.param<double>("/thrust/normalizedthrust_offset", norm_thrust_offset_, 0.1);
 
   double position_p_x, position_p_y, position_p_z;
   double position_Kp1_x, position_Kp1_y, position_Kp1_z;
@@ -172,9 +173,9 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   force_ext_estimator.initialize(vehicle_mass, K_f);
   force_ext_filter.set_filter(3, 10);
 
-  outFile.open("/home/ubuntu/uav_motion_ws/record/record.csv");
-  outFileParamCheck.open("/home/ubuntu/uav_motion_ws/record/ParamCheck.csv");
-  outFileInnerCheck.open("/home/ubuntu/uav_motion_ws/record/InnerCheck.csv");
+  outFile.open("~/flying_gripper_ws/record/record.csv");
+  outFileParamCheck.open("~/flying_gripper_ws/record/ParamCheck.csv");
+  outFileInnerCheck.open("~/flying_gripper_ws/record/InnerCheck.csv");
 }
 
 geometricCtrl::~geometricCtrl()
@@ -366,6 +367,8 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
   case WAITING_FOR_HOME_POSE:
     waitForPredicate(&received_home_pose, "Waiting for home pose...");
     ROS_INFO("Got pose! Drone Ready to be armed.");
+    // note: 收到第一帧位置信息时，会将初始位置作为第一个追踪点
+    // 实机实验时比较安全，因为到第一个追踪点中间是无轨迹规划的
     targetPos_ = mavPos_;
     node_state = WAITING_FOR_OFFBOARD_TRIGGER;
     break;
@@ -396,9 +399,9 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
     break;
 
   case TRACKING:
-    // if (!feedthrough_enable_)
-    //   computeBodyRateCmd(cmdBodyRate_);
-    computeThrustCmd_asmc();
+    // note: 这里可以选择使用的控制器
+    computeBodyRateCmd(cmdBodyRate_);
+    // computeThrustCmd_asmc();
     pubReferencePose(targetPos_, q_des);
     if (test_mode)
       pubRateCommands(cmdIdleRate_);
@@ -410,8 +413,15 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
     // legacy: redundant functions, rviz related
     if (ready_to_dock_)
     {
-      node_state = DOCKING;
-      ROS_INFO("switch to docking");
+      if (mission_)
+      {
+        node_state = DOCKING;
+        ROS_INFO("switch to docking");
+      }
+      else
+      {
+        ROS_INFO("stay hovering");
+      }
     }
     break;
   case DOCKING:
@@ -630,16 +640,9 @@ void geometricCtrl::computeBodyRateCmd(Eigen::Vector4d &bodyrate_cmd)
   const Eigen::Vector3d a_rd = R_ref * D_.asDiagonal() * R_ref.transpose() * targetVel_; // Rotor drag
   a_des = a_fb + a_ref - a_rd - g_;
 
-  // q_des = acc2quaternion(a_des, mavYaw_);
+  q_des = acc2quaternion(a_des, mavYaw_);
 
-  // if (ctrl_mode_ == ERROR_GEOMETRIC)
-  // {
-  //   bodyrate_cmd = geometric_attcontroller(q_des, a_des, mavAtt_); // Calculate BodyRate
-  // }
-  // else
-  // {
-  //   bodyrate_cmd = attcontroller(q_des, a_des, mavAtt_); // Calculate BodyRate
-  // }
+  bodyrate_cmd = geometric_attcontroller(q_des, a_des, mavAtt_); // Calculate BodyRate
 }
 
 void geometricCtrl::computeThrustCmd_asmc()

@@ -9,13 +9,13 @@
 	<arg name="max_acc" value="3.0" />
 	<arg name="Kp_x" value="8.0" />
 	<arg name="Kp_y" value="8.0" />
-	<arg name="Kp_z" value="6.0" />
-	<arg name="init_x" value="-0.6" />
-	<arg name="init_y" value="0.4" />
-	<arg name="init_z" value="1.2" />
+	<arg name="Kp_z" value="20.0" />
+	<arg name="init_x" value="0.0" />
+	<arg name="init_y" value="0.0" />
+	<arg name="init_z" value="1.5" />
 	<arg name="attctrl_constant" value="0.1" />
-	<arg name="normalizedthrust_constant" default="0.027" />
-	<arg name="normalizedthrust_offset" default="0.10" />
+	<!-- <arg name="normalizedthrust_constant" default="0.08" />
+	<arg name="normalizedthrust_offset" default="0.0" /> -->
 
 	<!-- trajectory_sampler -->
 	<arg name="dt" default="0.01"/>
@@ -41,8 +41,8 @@
 		<param name="init_y" value="$(arg init_y)" />
 		<param name="init_z" value="$(arg init_z)" />
 		<param name="attctrl_constant" value="$(arg attctrl_constant)" />
-		<param name="normalizedthrust_constant" value="$(arg normalizedthrust_constant)" />
-		<param name="normalizedthrust_offset" value="$(arg normalizedthrust_offset)" />
+		<!-- <param name="normalizedthrust_constant" value="$(arg normalizedthrust_constant)" /> -->
+		<!-- <param name="normalizedthrust_offset" value="$(arg normalizedthrust_offset)" /> -->
 	</node>
 
     <node name="trajectory_sampler" pkg="uav_motion" type="trajectory_sampler" output="screen">
