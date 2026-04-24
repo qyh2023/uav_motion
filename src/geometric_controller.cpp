@@ -173,9 +173,9 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   force_ext_estimator.initialize(vehicle_mass, K_f);
   force_ext_filter.set_filter(3, 10);
 
-  outFile.open("~/flying_gripper_ws/record/record.csv");
-  outFileParamCheck.open("~/flying_gripper_ws/record/ParamCheck.csv");
-  outFileInnerCheck.open("~/flying_gripper_ws/record/InnerCheck.csv");
+  outFile.open("/home/ubuntu/docking_ws/record/record.csv");
+  outFileParamCheck.open("/home/ubuntu/docking_ws/record/ParamCheck.csv");
+  outFileInnerCheck.open("/home/ubuntu/docking_ws/record/InnerCheck.csv");
 }
 
 geometricCtrl::~geometricCtrl()

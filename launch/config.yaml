@@ -11,12 +11,12 @@ uav:
  test_mode: 0
 
 thrust:
- # real-world
- #  normalizedthrust_constant: 0.025
- #  normalizedthrust_offset: 0.1
- # simulation-iris
- normalizedthrust_constant: 0.08
- normalizedthrust_offset: 0.0
+## real-world
+ normalizedthrust_constant: 0.025
+ normalizedthrust_offset: 0.1
+##  simulation-iris
+#  normalizedthrust_constant: 0.08
+#  normalizedthrust_offset: 0.0
 
 controller:
  position_p: { x: 15, y: 15, z: 10 }
