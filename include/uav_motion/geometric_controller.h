@@ -21,6 +21,7 @@
 #include <geometry_msgs/PoseStamped.h>
 #include <geometry_msgs/Twist.h>
 #include <geometry_msgs/TwistStamped.h>
+#include <geometry_msgs/Vector3Stamped.h>
 #include <nav_msgs/Odometry.h>
 #include <nav_msgs/Path.h>
 #include <sensor_msgs/Imu.h>
@@ -91,6 +92,8 @@ private:
   ros::Publisher systemstatusPub_;
   ros::Publisher jointAnglePub_;
   ros::Publisher flightStatePub_;
+  ros::Publisher desiredForcePub_;
+  ros::Publisher feedbackForcePub_;
 
   ros::ServiceClient arming_client_;
   ros::ServiceClient set_mode_client_;
@@ -196,6 +199,8 @@ private:
   void pubMotorCommands();
   void pubRateCommands(const Eigen::Vector4d &cmd);
   void pubReferencePose(const Eigen::Vector3d &target_position, const Eigen::Vector4d &target_attitude);
+  void pubForceDebug(const Eigen::Vector3d &desired_force,
+                     const Eigen::Vector3d &feedback_force);
   void pubPoseHistory();
   void pubSystemStatus();
   void pubFlightState();

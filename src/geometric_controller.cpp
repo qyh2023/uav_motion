@@ -58,6 +58,8 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
 
   jointAnglePub_ = nh_.advertise<std_msgs::Float64>("/dynamixel_goal_position", 10);
   flightStatePub_ = nh_.advertise<std_msgs::UInt8>("/flight_state", 10);
+  desiredForcePub_ = nh_.advertise<geometry_msgs::Vector3Stamped>("/controller/desired_force", 10);
+  feedbackForcePub_ = nh_.advertise<geometry_msgs::Vector3Stamped>("/controller/feedback_force", 10);
 
   arming_client_ = nh_.serviceClient<mavros_msgs::CommandBool>("/mavros/cmd/arming");
   set_mode_client_ = nh_.serviceClient<mavros_msgs::SetMode>("/mavros/set_mode");
@@ -131,7 +133,7 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   lambda_1 << position_p_x / position_Kp1_x, position_p_y / position_Kp1_y, position_p_z / position_Kp1_z;
   mass_hat = vehicle_mass;
 
-  nh_.param<double>("/release/idle_thrust", vehicle_idle_thrust, 0.15);
+  nh_.param<double>("/release/idle_thrust", vehicle_idle_thrust, 0.15);  // 范围(0,1)
   nh_.param<double>("/release/release_thrust", vehicle_release_thrust, 0.15);
   nh_.param<double>("/release/release_rate_z", vehicle_release_rate_z, 0.05);
   nh_.param<double>("/release/max_rate_yaw", max_rate_yaw, 0.5);
@@ -176,11 +178,40 @@ geometricCtrl::geometricCtrl(const ros::NodeHandle &nh, const ros::NodeHandle &n
   outFile.open("/home/ubuntu/docking_ws/record/record.csv");
   outFileParamCheck.open("/home/ubuntu/docking_ws/record/ParamCheck.csv");
   outFileInnerCheck.open("/home/ubuntu/docking_ws/record/InnerCheck.csv");
+
+  if (!outFile.is_open())
+    ROS_ERROR("Failed to open /home/ubuntu/docking_ws/record/record.csv");
+  else
+    ROS_INFO("Opened /home/ubuntu/docking_ws/record/record.csv");
+
+  if (!outFileParamCheck.is_open())
+    ROS_ERROR("Failed to open /home/ubuntu/docking_ws/record/ParamCheck.csv");
+  else
+    ROS_INFO("Opened /home/ubuntu/docking_ws/record/ParamCheck.csv");
+
+  if (!outFileInnerCheck.is_open())
+    ROS_ERROR("Failed to open /home/ubuntu/docking_ws/record/InnerCheck.csv");
+  else
+    ROS_INFO("Opened /home/ubuntu/docking_ws/record/InnerCheck.csv");
 }
 
 geometricCtrl::~geometricCtrl()
 {
-  // Destructor
+  if (outFile.is_open())
+  {
+    outFile.flush();
+    outFile.close();
+  }
+  if (outFileParamCheck.is_open())
+  {
+    outFileParamCheck.flush();
+    outFileParamCheck.close();
+  }
+  if (outFileInnerCheck.is_open())
+  {
+    outFileInnerCheck.flush();
+    outFileInnerCheck.close();
+  }
 }
 
 void geometricCtrl::flattargetCallback(const controller_msgs::FlatTarget &msg)
@@ -203,7 +234,7 @@ void geometricCtrl::flattargetCallback(const controller_msgs::FlatTarget &msg)
     targetJerk_ = toEigen(msg.jerk);
     targetSnap_ = Eigen::Vector3d::Zero();
   }
-  else if (msg.type_mask == 2)
+  else if (msg.type_mask == 2)  // 现在写死成2了
   {
 
     targetAcc_ = Eigen::Vector3d::Zero();
@@ -228,7 +259,7 @@ void geometricCtrl::flattargetCallback(const controller_msgs::FlatTarget &msg)
 
 void geometricCtrl::yawtargetCallback(const std_msgs::Float32 &msg)
 {
-  if (!velocity_yaw_)
+  if (!velocity_yaw_)  // 当 velocity_yaw_ == false 时，yaw 由 reference/yaw 话题直接给（回调里赋值
   {
     double yaw = double(msg.data);
     // while (yaw > 3.141592653589793) yaw = yaw - 6.283185307179586;
@@ -311,13 +342,14 @@ void geometricCtrl::mavposeCallback(const geometry_msgs::PoseStamped &msg)
 
 void geometricCtrl::mavtwistCallback(const geometry_msgs::TwistStamped &msg)
 {
-  mavVel_ = toEigen(msg.twist.linear);
-  mavRate_ = toEigen(msg.twist.angular);
+  mavVel_ = toEigen(msg.twist.linear);  // 当前线速度 (vx, vy, vz)
+  mavRate_ = toEigen(msg.twist.angular);  // 当前角速度 (wx, wy, wz)
 }
 
 void geometricCtrl::mavimuCallback(const sensor_msgs::Imu &msg)
 {
-  mavAcc_ = toEigen(msg.linear_acceleration);
+  mavAcc_ = toEigen(msg.linear_acceleration);  // msg.linear_acceleration 来自 /mavros/imu/data，类型是 geometry_msgs::Vector3
+  // mavAcc_ = [acc_x, acc_y, acc_z]
   if (mavAcc_(2) < 7.0 && mavPos_(2) < (docking_actual_altitude - 0.02))
     dropping_detected = true;
 }
@@ -374,7 +406,7 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
     break;
 
   case WAITING_FOR_OFFBOARD_TRIGGER:
-    pubRateCommands(cmdIdleRate_);
+    pubRateCommands(cmdIdleRate_);  //向飞控持续发送 offboard 的原始姿态目标（角速度+推力） cmdIdleRate_ = [0,0,0,0.15] 角速度，油门
     if (control_available_)
     {
       if (mission_)
@@ -388,7 +420,8 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
 
   case REALEASING:
     ROS_INFO("Now releasing");
-    pubRateCommands(cmdReleasingRate_);
+    pubRateCommands(cmdReleasingRate_);  //  cmdReleasingRate_ << 0.0, 0.0, vehicle_release_rate_z, vehicle_release_thrust;
+    // yaml传入：release_thrust: 0.25    release_rate_z: 0.2
     if (dropping_detected)
     {
       ROS_INFO("Dropping detected");
@@ -400,13 +433,13 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
 
   case TRACKING:
     // note: 这里可以选择使用的控制器
-    computeBodyRateCmd(cmdBodyRate_);
+    computeBodyRateCmd(cmdBodyRate_);     // 控制器根据目标位置和当前位置，输出控制量
     // computeThrustCmd_asmc();
-    pubReferencePose(targetPos_, q_des);
+    pubReferencePose(targetPos_, q_des);  // 发布目标位置和期望姿态，给轨迹规划器当起点
     if (test_mode)
       pubRateCommands(cmdIdleRate_);
     else
-      pubRateCommands(cmdBodyRate_);
+      pubRateCommands(cmdBodyRate_);  // 发给px4
     pubJointAngle();
     // appendPoseHistory();
     // pubPoseHistory();
@@ -477,6 +510,8 @@ void geometricCtrl::cmdloopCallback(const ros::TimerEvent &event)
     outFile << "else" << "," << int(use_impedance_control) << "," << int(docking_state) << "," << control_step << "," << retry_times << "," << "\n";
     outFile << "force_ext" << "," << force_ext(0) << "," << force_ext(1) << "," << force_ext(2) << "," << force_desired_vec(2) << "," << "\n";
     outFile << "force_ext_filtered" << "," << force_ext_filtered(0) << "," << force_ext_filtered(1) << "," << force_ext_filtered(2) << "," << "\n";
+    outFile.flush();
+    outFileParamCheck.flush();
 
     if (node_state == TRACKING)
       control_step = control_step + 1;
@@ -528,6 +563,24 @@ void geometricCtrl::pubReferencePose(const Eigen::Vector3d &target_position, con
   msg.pose.orientation.y = target_attitude(2);
   msg.pose.orientation.z = target_attitude(3);
   referencePosePub_.publish(msg);
+}
+
+void geometricCtrl::pubForceDebug(const Eigen::Vector3d &desired_force,
+                                  const Eigen::Vector3d &feedback_force)
+{
+  geometry_msgs::Vector3Stamped msg;
+  msg.header.stamp = ros::Time::now();
+  msg.header.frame_id = "map";
+
+  msg.vector.x = desired_force(0);
+  msg.vector.y = desired_force(1);
+  msg.vector.z = desired_force(2);
+  desiredForcePub_.publish(msg);
+
+  msg.vector.x = feedback_force(0);
+  msg.vector.y = feedback_force(1);
+  msg.vector.z = feedback_force(2);
+  feedbackForcePub_.publish(msg);
 }
 
 void geometricCtrl::pubRateCommands(const Eigen::Vector4d &cmd)
@@ -621,28 +674,41 @@ void geometricCtrl::computeBodyRateCmd(Eigen::Vector4d &bodyrate_cmd)
 
   /// Compute BodyRate commands using differential flatness
   /// Controller based on Faessler 2017
-  const Eigen::Vector3d a_ref = targetAcc_;
-  if (velocity_yaw_)
+  const Eigen::Vector3d a_ref = targetAcc_;  // 取参考加速度  
+  // 现在 sampler 发的 FlatTarget type_mask=2 时，控制器把 targetAcc_ 置 0（即参考加速度不用/没有）： geometric_controller.cpp:L206-L212
+  // When FlatTarget::type_mask is 2, flattargetCallback() sets
+  // targetAcc_ to zero, so this controller runs without acceleration feedforward.
+
+  if (velocity_yaw_)  // 当 velocity_yaw_ == true 时，会在控制计算里用当前速度方向算 yaw
   {
-    mavYaw_ = std::atan2(-1.0 * mavVel_(1), mavVel_(0));
+    mavYaw_ = std::atan2(-1.0 * mavVel_(1), mavVel_(0));  
+    // mavVel_ 是控制器内部保存的 当前无人机速度估计值 （Eigen::Vector3d），来源于 MAVROS 的速度话题：/mavros/local_position/velocity_local
   }
 
-  const Eigen::Vector4d q_ref = acc2quaternion(a_ref - g_, mavYaw_);
-  const Eigen::Matrix3d R_ref = quat2RotMatrix(q_ref);
+  const Eigen::Vector4d q_ref = acc2quaternion(a_ref - g_, mavYaw_);  // 期望的四元数（去掉重力？）
+  const Eigen::Matrix3d R_ref = quat2RotMatrix(q_ref);    // 四元数转化为旋转矩阵（3×3，为x,y,z3个方向在世界坐标系下的加速度）
+  // R_ref 是一个期望机体坐标系相对于世界坐标系的旋转矩阵，这个期望机体坐标系的 z 轴对准 a_ref - g_
 
   const Eigen::Vector3d pos_error = mavPos_ - targetPos_;
   const Eigen::Vector3d vel_error = mavVel_ - targetVel_;
 
-  a_fb = Kpos_.asDiagonal() * pos_error + Kvel_.asDiagonal() * vel_error; // feedforward term for trajectory error
+  a_fb = Kpos_.asDiagonal() * pos_error + Kvel_.asDiagonal() * vel_error; // feedforward term for trajectory error  
+  // PID 的 PD 控制
   if (a_fb.norm() > max_fb_acc_)
-    a_fb = (max_fb_acc_ / a_fb.norm()) * a_fb; // Clip acceleration if reference is too large
+    a_fb = (max_fb_acc_ / a_fb.norm()) * a_fb; // Clip acceleration if reference is too large // 方向不变，缩小长度
 
-  const Eigen::Vector3d a_rd = R_ref * D_.asDiagonal() * R_ref.transpose() * targetVel_; // Rotor drag
-  a_des = a_fb + a_ref - a_rd - g_;
+  // a_rd : 阻力模型，机体系下的阻力加速度 = D * 机体系下速度（前馈）
+  const Eigen::Vector3d a_rd = R_ref * D_.asDiagonal() * R_ref.transpose() * targetVel_; // Rotor drag  // 速度相关的阻力补偿（drag）
+  // a_rd 估计的是飞行时由于速度产生的阻力加速度
+  // 世界速度 targetVel_-> 转到参考机体系: R_ref.transpose() * targetVel_-> 乘阻力系数: D * (...) -> 再转回世界系: R_ref * (...)
 
-  q_des = acc2quaternion(a_des, mavYaw_);
+  a_des = a_fb + a_ref - a_rd - g_;  // 是最终送进姿态控制器的：期望总加速度方向 / 期望推力方向
+  //    误差反馈加速度 + 轨迹前馈加速度 - 阻力前馈补偿 - 重力补偿 = 最终期望加速度
 
-  bodyrate_cmd = geometric_attcontroller(q_des, a_des, mavAtt_); // Calculate BodyRate
+  q_des = acc2quaternion(a_des, mavYaw_);  // 把 a_des + yaw_des 再转成期望姿态 q_des
+
+  bodyrate_cmd = geometric_attcontroller(q_des, a_des, mavAtt_); // Calculate BodyRate  // 用姿态控制器把“期望姿态”转换成“机体系角速度命令”
+  pubForceDebug(vehicle_mass * a_des, vehicle_mass * a_fb);
 }
 
 void geometricCtrl::computeThrustCmd_asmc()
@@ -677,8 +743,9 @@ void geometricCtrl::computeThrustCmd_asmc()
   }
   if (use_impedance_control)
     force_3d = force_feedback + targetAcc_ + (-g_) - force_desired_vec;
+    // 用阻抗控制：飞机已经接近/接触机械臂，不再一味追位置，而是希望以一个合适的接触力“柔和地顶住/挂住”机械臂
   else
-    force_3d = force_feedback + targetAcc_ + (-g_) - force_ext;
+    force_3d = force_feedback + targetAcc_ + (-g_) - force_ext;  // 不用阻抗控制：飞机主要想跟踪 targetPos_，外力只是扰动，尽量抵消掉
 
   q_des = acc2quaternion(force_3d, mavYaw_);
 
@@ -690,10 +757,11 @@ void geometricCtrl::computeThrustCmd_asmc()
     if (estimator_enable)
     {
       double time_now = ros::Time::now().toSec();
-      force_ext_estimator.setControlForce(force_3d);
-      force_ext_estimator.update_force(mavVel_, time_now);
+      force_ext_estimator.setControlForce(force_3d);  // 当前控制力输入 f_control = force_3d，给外部力估计器用来预测下一步的状态
+      force_ext_estimator.update_force(mavVel_, time_now);  // 用当前速度 mavVel_ 和时间更新外力估计
+      // 算出f_est
     }
-    force_ext = force_ext_estimator.getForceEstimate();
+    force_ext = force_ext_estimator.getForceEstimate();  // force_ext = f_est
     if (node_state == TRACKING)
     {
       force_ext_filtered = force_ext_filter.update(force_ext);
@@ -737,43 +805,52 @@ void geometricCtrl::computeThrustCmd_normal()
     if (estimator_enable)
     {
       double time_now = ros::Time::now().toSec();
-      force_ext_estimator.setControlForce(force_3d);
+      force_ext_estimator.setControlForce(force_3d);  // 把当前控制器算出来的控制力传给估计器
       force_ext_estimator.update_force(mavVel_, time_now);
     }
     force_ext = force_ext_estimator.getForceEstimate();
   }
 }
 
+
+// INIT_ALIGN
+// -> ASCEND_TRACK
+// -> IMPEDANCE_CTRL
+// -> RETRY_ALIGN
+// -> INIT_ALIGN 或 IDLE
+// -> FINISHED
 void geometricCtrl::checkDockingPos()
 {
   switch (docking_state)
   {
   case INIT_ALIGN:
     if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 && targetPos_(2) < docking_final_altitude)
+    // 接近对接时的(x,y) 且 当前目标高度还低于 docking_final_altitude  // mavPos_.head(2)，只取 x, y，不取 z
     {
       docking_state = ASCEND_TRACK;
-      use_impedance_control = false;
+      use_impedance_control = false;  // 关闭阻抗控制
     }
     break;
 
   case ASCEND_TRACK:
     if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() < 0.02 && targetPos_(2) <= docking_final_altitude)
+    // 接近对接时的(x,y) 且 当前目标高度还低于 docking_final_altitude
     {
       // already closed to actual altitude
-      if (abs(mavPos_(2) - docking_actual_altitude) < 0.015)
+      if (abs(mavPos_(2) - docking_actual_altitude) < 0.015) // 真实高度接近 docking_actual_altitude
       {
-        docking_state = IMPEDANCE_CTRL;
+        docking_state = IMPEDANCE_CTRL;  // 计入下一个状态：阻抗控制
         docking_count = 0;
       }
       // force protection
       // we use 'less than' since force_ext and force_desired are both negative
-      else if (force_ext(2) < force_desired_vec(2) - 0.5)
+      else if (force_ext(2) < force_desired_vec(2) - 0.5)  // 如果力太大（力为负）
       {
-        targetPos_(2) = docking_actual_altitude - 0.05;
+        targetPos_(2) = docking_actual_altitude - 0.05;   // 目标高度下降0.05
         use_impedance_control = false;
       }
 
-      else
+      else  // 正常上升阶段
       {
         targetPos_(2) = min(targetPos_(2) + 0.001, docking_final_altitude);
         use_impedance_control = false;
@@ -781,6 +858,7 @@ void geometricCtrl::checkDockingPos()
     }
 
     else if ((mavPos_.head(2) - dockingPos_.head(2)).cwiseAbs().maxCoeff() > 0.015 && targetPos_(2) >= docking_actual_altitude)
+    // 如果已经升得比较高了，但 XY 偏差超过 1.5 cm，就先降下来一点，避免在没对准时硬顶上去。
     {
       targetPos_(2) = docking_actual_altitude - 0.05;
       use_impedance_control = false;
@@ -890,7 +968,7 @@ Eigen::Vector4d geometricCtrl::rot2Quaternion(const Eigen::Matrix3d R)
 }
 
 Eigen::Vector4d geometricCtrl::acc2quaternion(const Eigen::Vector3d vector_acc, double yaw)
-{
+{  // 输入：世界坐标系下的(x,y,z)期望加速度 + 世界坐标系下水平面内yaw角度
   Eigen::Vector4d quat;
   Eigen::Vector3d zb_des, yb_des, xb_des, proj_xb_des;
   Eigen::Matrix3d rotmat;
@@ -898,8 +976,8 @@ Eigen::Vector4d geometricCtrl::acc2quaternion(const Eigen::Vector3d vector_acc, 
   proj_xb_des << std::cos(yaw), std::sin(yaw), 0.0;
 
   zb_des = vector_acc / vector_acc.norm();
-  yb_des = zb_des.cross(proj_xb_des) / (zb_des.cross(proj_xb_des)).norm();
-  xb_des = yb_des.cross(zb_des) / (yb_des.cross(zb_des)).norm();
+  yb_des = zb_des.cross(proj_xb_des) / (zb_des.cross(proj_xb_des)).norm();  // 先用z方向和yaw叉乘计算y方向
+  xb_des = yb_des.cross(zb_des) / (yb_des.cross(zb_des)).norm();  // 再y方向和z方向叉乘计算x方向
 
   rotmat << xb_des(0), yb_des(0), zb_des(0),
       xb_des(1), yb_des(1), zb_des(1),
